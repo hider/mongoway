@@ -135,6 +135,8 @@ docker run --rm -it \
   update mongodb://host.docker.internal:27017/my_db /var/changes/changelog.json
 ```
 
+For native images, pass the `USER` or `USERNAME` (`--env USER`) environment variable to set the `user.name`.
+
 ## License
 
 This project is licensed under _GNU General Public License v3.0_, see [LICENSE](/LICENSE).

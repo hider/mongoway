@@ -8,7 +8,6 @@ import org.bson.codecs.configuration.CodecRegistry
 import org.bson.codecs.pojo.ClassModel
 import org.bson.codecs.pojo.PojoCodecProvider
 import org.springframework.boot.ApplicationRunner
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.io.FileSystemResourceLoader
@@ -21,6 +20,7 @@ import java.io.PrintWriter
 
 @Configuration
 class MongoWayConfiguration {
+    private val outputWriter = PrintWriter(System.out)
 
     @Bean
     fun customCodecRegistry(): CodecRegistry {
@@ -65,62 +65,53 @@ class MongoWayConfiguration {
     @Workaround
     @Bean
     fun mongoWayCommandParser(commandRegistry: CommandRegistry): CommandParser {
-        val mongoWayCommands = setOf(
-            "query",
-            "rollback",
-            "update",
-            "validate",
-        )
-        val commandSplitter = "\\s+(?=(?:[^\"]*\"[^\"]*\")*[^\"]*$)".toRegex()
         return object : DefaultCommandParser(commandRegistry) {
             override fun parse(input: String): ParsedInput {
-                val words = input.split(commandSplitter)
+                val words = tokenize(input)
                 // https://docs.spring.io/spring-shell/reference/commands/syntax.html#_parsing_rules
-                if (words.size > 1 && words[0] in mongoWayCommands) {
-                    return words.joinToString(" ") {
-                        if (it == "-") "\"$it\"" else it
-                    }.let {
-                        super.parse(it)
-                    }
+                if (words.size > 1
+                    // Commands support stdin input via the "-" argument
+                    && words.first() in setOf("validate", "update")
+                    && words.last() == "-"
+                ) {
+                    val trimmedInput = input.trimEnd()
+                    return super.parse(trimmedInput.dropLast(1) + "\"-\"")
                 }
                 return super.parse(input)
             }
         }
     }
 
+    @Bean
+    fun mongoWayShellRunner(commandParser: CommandParser, commandRegistry: CommandRegistry): ShellRunner {
+        return NonInteractiveShellRunner(commandParser, commandRegistry, outputWriter)
+    }
+
     @Workaround
     @Bean
-    @ConditionalOnProperty(prefix = "spring.shell.interactive", name = ["enabled"], havingValue = "false")
     fun springShellApplicationRunner(shellRunner: ShellRunner): ApplicationRunner {
-        if (shellRunner is NonInteractiveShellRunner) {
-            return { args ->
-                try {
-                    shellRunner.run(args.sourceArgs)
-                } catch (e: CommandExecutionException) {
-                    if (e.exitCode == ExitStatus.USAGE_ERROR.code()) {
-                        val outputWriter = NonInteractiveShellRunner::class
-                            .java
-                            .getDeclaredField("outputWriter")
-                            .apply {
-                                isAccessible = true
-                            }
-                            .get(shellRunner)
-                        if (outputWriter is PrintWriter) {
-                            outputWriter.flush()
-                        }
-                        val command = "Unable to execute command (\\w+) .*"
-                            .toRegex()
-                            .find(e.message!!)
-                            ?.groupValues
-                            ?.get(1)
-                            ?: "<command>"
-                        throw StartupException("Invalid usage. See '$command --help' for help.", e)
-                    }
-                    throw e
+        return { args ->
+            try {
+                shellRunner.run(args.sourceArgs)
+            } catch (e: CommandExecutionException) {
+                if (e.exitCode == ExitStatus.USAGE_ERROR.code()) {
+                    // Make sure the error message is printed to the output before throwing the exception
+                    outputWriter.flush()
+
+                    val command = args
+                        .sourceArgs
+                        .firstOrNull()
+                        ?: "<command>"
+                    throw StartupException("Invalid usage. See '$command --help' for help.", e)
                 }
+                throw e
+            } catch (e: CommandNotFoundException) {
+                throw StartupException(
+                    "No such command \u001B[3m${e.commandName}\u001B[0m. See 'help' for the available commands.",
+                    e
+                )
             }
         }
-        return { shellRunner.run(it.sourceArgs) }
     }
 
     data class Env(

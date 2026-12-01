@@ -39,28 +39,40 @@ class ShellTests(
     fun `read from stdin and fail`(output: CapturedOutput) {
         // ShellInputProvider cannot be used as it depends on SystemShellRunner which depends on System.console() which is null in tests.
         val stdin = System.`in`
-        System.setIn("[{}]".byteInputStream())
-        val ex = assertFailsWith<CommandExecutionException> {
-            client.sendCommand("update $connectionString -")
+        try {
+            System.setIn("[{}]".byteInputStream())
+            val ex = assertFailsWith<CommandExecutionException> {
+                client.sendCommand("update $connectionString -")
+            }
+            assertEquals(
+                "Error while processing change log [stdin://]: changeSet[0].globalUniqueChangeId required property is missing or null.",
+                assertIs<InvocationTargetException>(ex.cause).targetException.message
+            )
+
+            System.setIn("[{}]".byteInputStream())
+            assertFailsWith<CommandExecutionException> {
+                client.sendCommand("validate -")
+            }
+        } finally {
+            System.setIn(stdin)
         }
-        System.setIn(stdin)
-        assertEquals(
-            "Error while processing change log [stdin://]: changeSet[0].globalUniqueChangeId required property is missing or null.",
-            assertIs<InvocationTargetException>(ex.cause).targetException.message
-        )
+        val stdinMessage = "Reading change log from standard input..."
         await()
             .atMost(2, TimeUnit.SECONDS)
             .untilAsserted {
-                assertThat(output.out).isEqualTo("Reading change log from standard input..." + System.lineSeparator())
+                assertThat(output.out.lines().count { it == stdinMessage }).isEqualTo(2)
             }
     }
 
     @Test
     fun `jakarta validation`() {
         val screen = client.sendCommand("update '' ")
-        assertEquals(
-            listOf("The following constraints were not met:", "\t--changelogPath: must not be blank"),
-            screen.lines
+        assertThat(screen.lines.first())
+            .isEqualTo("The following constraints were not met:")
+
+        assertThat(screen.lines.drop(1)).containsExactlyInAnyOrder(
+            "\t--changelogPath: must not be blank",
+            "\t--connectionString: must not be blank",
         )
     }
 

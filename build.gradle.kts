@@ -1,17 +1,17 @@
 plugins {
-    val kotlinVersion = "2.3.20"
+    val kotlinVersion = "2.4.21"
     kotlin("jvm") version kotlinVersion
     kotlin("plugin.spring") version kotlinVersion
-    id("org.springframework.boot") version "4.0.7"
+    id("org.springframework.boot") version "4.2.0"
     id("io.spring.dependency-management") version "1.1.7"
-    id("org.graalvm.buildtools.native") version "1.1.2"
+    id("org.graalvm.buildtools.native") version "1.1.20"
     `java-test-fixtures`
     jacoco
     application
 }
 
 group = "io.github.hider"
-version = "1.1.0"
+version = "1.2.0"
 description = "MongoWay is a Database Change Management Tool for MongoDB"
 
 java {
@@ -30,7 +30,7 @@ dependencies {
     implementation(kotlin("reflect"))
     implementation("org.springframework.boot:spring-boot-starter-data-mongodb")
     implementation("org.springframework.shell:spring-shell-starter")
-    implementation("org.mongodb:bson-kotlin:5.8.0")
+    implementation("org.mongodb:bson-kotlin")
 
     testImplementation("org.springframework.boot:spring-boot-starter-data-mongodb-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
@@ -44,7 +44,7 @@ dependencies {
 
 dependencyManagement {
     imports {
-        mavenBom("org.springframework.shell:spring-shell-dependencies:4.0.3")
+        mavenBom("org.springframework.shell:spring-shell-dependencies:4.0.4")
     }
 }
 
@@ -58,7 +58,7 @@ application {
 
 kotlin {
     compilerOptions {
-        freeCompilerArgs.addAll("-Xjsr305=strict", "-Xannotation-default-target=param-property")
+        freeCompilerArgs.addAll("-Xjsr305=strict")
     }
 }
 
